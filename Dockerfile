@@ -1,7 +1,7 @@
 # ====================================
 # 階段 1: 前端建置
 # ====================================
-FROM node:18-alpine AS frontend-builder
+FROM node:22-alpine AS frontend-builder
 
 WORKDIR /app/frontend
 
