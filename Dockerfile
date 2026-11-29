@@ -11,8 +11,9 @@ COPY frontend/package*.json ./
 # 安裝依賴（包含 devDependencies，因為 vite 需要用來構建）
 RUN npm ci
 
-# 複製前端原始碼
-COPY frontend/ ./
+# 複製前端原始碼（僅複製建置所需檔案，避免受本機 node_modules / dist 污染）
+COPY frontend/index.html frontend/vite.config.js ./
+COPY frontend/src ./src
 
 # 建置前端靜態檔案
 RUN npm run build
@@ -47,9 +48,12 @@ RUN apk add --no-cache dumb-init
 RUN addgroup -g 1001 -S nodejs && \
     adduser -S nodejs -u 1001
 
-# 從 backend-builder 複製後端依賴和程式碼
+# 從 backend-builder 複製後端依賴，並僅複製執行所需原始碼
 COPY --from=backend-builder --chown=nodejs:nodejs /app/backend/node_modules ./backend/node_modules
-COPY --chown=nodejs:nodejs backend ./backend
+COPY --chown=nodejs:nodejs backend/package*.json backend/server.js ./backend/
+COPY --chown=nodejs:nodejs backend/config ./backend/config
+COPY --chown=nodejs:nodejs backend/services ./backend/services
+COPY --chown=nodejs:nodejs backend/utils ./backend/utils
 
 # 從 frontend-builder 複製前端建置結果
 COPY --from=frontend-builder --chown=nodejs:nodejs /app/frontend/dist ./backend/public
@@ -63,6 +67,7 @@ USER nodejs
 # 設定環境變數
 ENV NODE_ENV=production \
     PORT=3001 \
+    DBF_DIR=/data \
     DBF_FILE_PATH=/data/CO05T.DBF \
     WATCH_INTERVAL=2000
 
@@ -71,7 +76,7 @@ EXPOSE 3001
 
 # 健康檢查
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-  CMD node -e "require('http').get('http://localhost:3001/api/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"
+  CMD node -e "require('http').get('http://127.0.0.1:3001/api/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)}).on('error', () => process.exit(1))"
 
 # 啟動應用
 ENTRYPOINT ["dumb-init", "--"]
