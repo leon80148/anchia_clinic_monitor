@@ -21,7 +21,8 @@ const useClinicStore = create((set) => ({
   settings: {
     showCancelled: false,  // 顯示退掛人員
     showScheduled: true,   // 顯示預約病患
-    privacyMode: false     // 隱私保護模式
+    privacyMode: false,    // 隱私保護模式
+    fontSize: 'normal'     // 字體大小：normal / large / xlarge
   },
 
   // 時段篩選（早、午、晚、全部）
@@ -77,7 +78,16 @@ const useClinicStore = create((set) => ({
       const saved = localStorage.getItem('clinicSettings');
       if (saved) {
         const settings = JSON.parse(saved);
-        return { settings: { ...state.settings, ...settings } };
+        const validFontSize = ['normal', 'large', 'xlarge'].includes(settings.fontSize)
+          ? settings.fontSize
+          : state.settings.fontSize;
+        return {
+          settings: {
+            ...state.settings,
+            ...settings,
+            fontSize: validFontSize
+          }
+        };
       }
     } catch (error) {
       console.warn('無法從 localStorage 載入設定:', error);

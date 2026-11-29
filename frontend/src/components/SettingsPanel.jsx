@@ -1,11 +1,19 @@
 /**
  * 設定面板元件
- * 提供隱私模式和顯示退掛人員的切換選項
+ * 提供隱私模式、顯示退掛人員與字體大小切換選項
  */
 
 import React from 'react';
-import { Card, Checkbox, Space, Tooltip } from 'antd';
+import { Card, Checkbox, Space, Tooltip, Segmented, Typography } from 'antd';
 import { SettingOutlined } from '@ant-design/icons';
+
+const { Text } = Typography;
+
+const FONT_SIZE_OPTIONS = [
+  { label: '標準', value: 'normal' },
+  { label: '大字', value: 'large' },
+  { label: '特大', value: 'xlarge' }
+];
 
 const SettingsPanel = React.memo(({ settings, onSettingsChange }) => {
   const handleShowScheduledChange = (e) => {
@@ -29,6 +37,17 @@ const SettingsPanel = React.memo(({ settings, onSettingsChange }) => {
     });
   };
 
+  const handleFontSizeChange = (value) => {
+    onSettingsChange({
+      ...settings,
+      fontSize: value
+    });
+  };
+
+  const currentFontSize = ['normal', 'large', 'xlarge'].includes(settings.fontSize)
+    ? settings.fontSize
+    : 'normal';
+
   return (
     <Card
       size="small"
@@ -36,6 +55,17 @@ const SettingsPanel = React.memo(({ settings, onSettingsChange }) => {
         <span>
           <SettingOutlined /> 顯示設定
         </span>
+      }
+      extra={
+        <Space size={6}>
+          <Text type="secondary">字體：</Text>
+          <Segmented
+            size="small"
+            options={FONT_SIZE_OPTIONS}
+            value={currentFontSize}
+            onChange={handleFontSizeChange}
+          />
+        </Space>
       }
       style={{
         marginBottom: 16,

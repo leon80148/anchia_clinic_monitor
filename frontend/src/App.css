@@ -133,8 +133,82 @@
   background: linear-gradient(135deg, #52c41a 0%, #73d13d 100%);
   color: white;
   border-radius: 6px;
+  font-size: 18px;
   font-weight: bold;
   box-shadow: 0 2px 4px rgba(82, 196, 26, 0.3);
+}
+
+/* 候診監控頁字體大小切換（標準 / 大字 / 特大） */
+.monitor-page.font-scale-normal .patient-table .ant-table-thead > tr > th {
+  font-size: 14px;
+}
+
+.monitor-page.font-scale-normal .patient-table .ant-table-tbody > tr > td,
+.monitor-page.font-scale-normal .patient-table .ant-badge-status-text {
+  font-size: 15px;
+}
+
+.monitor-page.font-scale-normal .patient-table .queue-number {
+  font-size: 18px;
+}
+
+.monitor-page.font-scale-large .statistics-card .ant-statistic-title {
+  font-size: 16px;
+}
+
+.monitor-page.font-scale-large .statistics-card .ant-statistic-content {
+  font-size: 30px;
+}
+
+.monitor-page.font-scale-large .patient-table .ant-table-thead > tr > th {
+  font-size: 16px;
+}
+
+.monitor-page.font-scale-large .patient-table .ant-table-tbody > tr > td,
+.monitor-page.font-scale-large .patient-table .ant-badge-status-text {
+  font-size: 18px;
+}
+
+.monitor-page.font-scale-large .patient-table .ant-tag {
+  font-size: 15px;
+  padding: 2px 8px;
+}
+
+.monitor-page.font-scale-large .patient-table .queue-number {
+  font-size: 22px;
+  padding: 5px 14px;
+}
+
+.monitor-page.font-scale-xlarge .statistics-card .ant-statistic-title {
+  font-size: 19px;
+}
+
+.monitor-page.font-scale-xlarge .statistics-card .ant-statistic-content {
+  font-size: 36px;
+}
+
+.monitor-page.font-scale-xlarge .patient-table .ant-table-thead > tr > th {
+  font-size: 19px;
+}
+
+.monitor-page.font-scale-xlarge .patient-table .ant-table-tbody > tr > td,
+.monitor-page.font-scale-xlarge .patient-table .ant-badge-status-text {
+  font-size: 22px;
+}
+
+.monitor-page.font-scale-xlarge .patient-table .ant-badge-status-dot {
+  width: 9px;
+  height: 9px;
+}
+
+.monitor-page.font-scale-xlarge .patient-table .ant-tag {
+  font-size: 18px;
+  padding: 4px 10px;
+}
+
+.monitor-page.font-scale-xlarge .patient-table .queue-number {
+  font-size: 26px;
+  padding: 6px 16px;
 }
 
 /* 藥局病患查詢頁面樣式 */
