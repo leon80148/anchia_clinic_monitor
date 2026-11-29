@@ -14,10 +14,49 @@
   position: sticky;
   top: 0;
   z-index: 100;
+  height: auto;
+  min-height: 64px;
+  line-height: normal;
+}
+
+.app-header-inner {
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 0;
 }
 
 .app-header h2 {
   color: white !important;
+}
+
+.nav-btn {
+  color: rgba(255, 255, 255, 0.92) !important;
+  font-weight: 500;
+  border-radius: 6px;
+}
+
+.nav-btn:hover {
+  color: #ffffff !important;
+  background-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+.nav-btn-active {
+  background-color: #ffffff !important;
+  color: #389e0d !important;
+  border-color: #ffffff !important;
+  font-weight: 600;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12);
+}
+
+.nav-btn-active:hover {
+  background-color: #f6ffed !important;
+  color: #237804 !important;
 }
 
 .app-content {
@@ -98,6 +137,91 @@
   box-shadow: 0 2px 4px rgba(82, 196, 26, 0.3);
 }
 
+/* 藥局病患查詢頁面樣式 */
+.pharmacy-search-card,
+.pharmacy-detail-card,
+.pharmacy-guide-card {
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.pharmacy-recent-bar {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed #f0f0f0;
+}
+
+.pharmacy-med-card {
+  border-radius: 10px;
+}
+
+.pharmacy-end-date-roc {
+  font-size: 28px;
+  font-weight: 700;
+  color: #1f1f1f;
+  letter-spacing: 0.5px;
+}
+
+.pharmacy-end-date-ad {
+  font-size: 16px;
+}
+
+.pharmacy-med-summary {
+  background: #ffffff;
+  border-radius: 6px;
+}
+
+.pharmacy-refill-schedule {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(0, 0, 0, 0.12);
+}
+
+.pharmacy-med-footnote {
+  margin-top: 12px;
+  font-size: 12px;
+  color: #8c8c8c;
+}
+
+.pharmacy-remark-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.pharmacy-row-selected {
+  background-color: #f6ffed !important;
+}
+
+/* 藥局字體大小切換（標準 / 大字 / 特大） */
+.font-scale-normal .pharmacy-basic-info .ant-descriptions-item-label,
+.font-scale-normal .pharmacy-basic-info .ant-descriptions-item-content,
+.font-scale-normal .pharmacy-value-text,
+.font-scale-normal .pharmacy-remark-text {
+  font-size: 15px;
+}
+
+.font-scale-large .pharmacy-basic-info .ant-descriptions-item-label,
+.font-scale-large .pharmacy-basic-info .ant-descriptions-item-content,
+.font-scale-large .pharmacy-value-text,
+.font-scale-large .pharmacy-remark-text {
+  font-size: 18px;
+}
+
+.font-scale-large .pharmacy-end-date-roc {
+  font-size: 32px;
+}
+
+.font-scale-xlarge .pharmacy-basic-info .ant-descriptions-item-label,
+.font-scale-xlarge .pharmacy-basic-info .ant-descriptions-item-content,
+.font-scale-xlarge .pharmacy-value-text,
+.font-scale-xlarge .pharmacy-remark-text {
+  font-size: 21px;
+}
+
+.font-scale-xlarge .pharmacy-end-date-roc {
+  font-size: 36px;
+}
+
 /* 響應式設計 */
 @media (max-width: 768px) {
   .app-header {
@@ -114,6 +238,12 @@
 
   .content-wrapper {
     padding: 0;
+  }
+
+  .pharmacy-end-date-roc,
+  .font-scale-large .pharmacy-end-date-roc,
+  .font-scale-xlarge .pharmacy-end-date-roc {
+    font-size: 24px;
   }
 }
 

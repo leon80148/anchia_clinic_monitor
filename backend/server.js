@@ -1,6 +1,6 @@
 /**
  * 門診狀態一覽表系統 - 後端主程式
- * 整合 Express、Socket.io、DBF 讀取與檔案監控
+ * 整合 Express、Socket.io、DBF 讀取、檔案監控與藥局病患查詢 API
  */
 
 const express = require('express');
@@ -16,6 +16,7 @@ const config = require('./config/default');
 const DBFReader = require('./services/dbfReader');
 const DBFWatcher = require('./services/dbfWatcher');
 const SocketService = require('./services/socketService');
+const { PatientSearchService } = require('./services/patientSearchService');
 
 // 建立 Express 應用
 const app = express();
@@ -29,17 +30,143 @@ const io = new Server(httpServer, {
   }
 });
 
-// 中介軟體
+// 中介軟體與基礎安全標頭
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
 app.use(cors({ origin: config.corsOrigin }));
 app.use(express.json());
 
+// 初始化服務
+console.log('=================================');
+console.log('門診狀態一覽表系統 - 後端啟動中');
+console.log('=================================');
+console.log(`環境: ${config.nodeEnv}`);
+console.log(`DBF 檔案 (候診): ${config.dbfFilePath}`);
+console.log(`DBF 檔案 (病患): ${config.patientDbfPath}`);
+console.log(`DBF 檔案 (就診): ${config.visitDbfPath}`);
+console.log(`監控間隔: ${config.watchInterval}ms`);
+console.log(`監聽位址: ${config.host || '0.0.0.0 (dual-stack)'}:${config.port}`);
+console.log('=================================');
+
+// 建立 DBF 讀取器（候診監控）
+const dbfReader = new DBFReader(config.dbfFilePath);
+
+// 建立藥局病患與用藥結束日期查詢服務
+const patientSearchService = new PatientSearchService({
+  patientDbfPath: config.patientDbfPath,
+  patientRemarkDbfPath: config.patientRemarkDbfPath,
+  visitDbfPath: config.visitDbfPath
+});
+
+// 建立 Socket.io 服務
+const socketService = new SocketService(io, dbfReader);
+socketService.initialize();
+
+// 建立檔案監控器
+const dbfWatcher = new DBFWatcher(config.dbfFilePath, {
+  interval: config.watchInterval
+});
+
 // 健康檢查端點
 app.get('/api/health', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
     dbfPath: config.dbfFilePath,
-    connectedClients: socketService ? socketService.getConnectedCount() : 0
+    connectedClients: socketService ? socketService.getConnectedCount() : 0,
+    patientLookup: patientSearchService.getMetaSnapshot()
+  });
+});
+
+// 藥局查詢資料來源狀態端點
+app.get('/api/patients/meta', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    await patientSearchService.ensureIndexFresh();
+    res.json({
+      success: true,
+      meta: patientSearchService.getMetaSnapshot(),
+      timestamp: new Date().toISOString()
+    });
+  } catch (error) {
+    console.error('讀取病患查詢狀態失敗:', error.message);
+    res.status(503).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// 藥局病患基本資料與最後用藥結束日期搜尋端點
+const ALLOWED_SEARCH_MODES = new Set(['auto', 'id', 'name', 'patientId', 'phone', 'birthDate']);
+
+app.get('/api/patients/search', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const q = typeof req.query.q === 'string' ? req.query.q : '';
+    const requestedMode = typeof req.query.mode === 'string' ? req.query.mode : 'auto';
+    const mode = ALLOWED_SEARCH_MODES.has(requestedMode) ? requestedMode : 'auto';
+    const limit = parseInt(req.query.limit, 10) || 50;
+
+    if (!q.trim()) {
+      return res.status(400).json({
+        success: false,
+        error: '請輸入查詢條件（身分證字號、姓名、病歷號、電話或生日）'
+      });
+    }
+
+    const data = await patientSearchService.searchPatients(q, { mode, limit });
+    res.json({
+      success: true,
+      ...data,
+      timestamp: new Date().toISOString()
+    });
+  } catch (error) {
+    console.error('病患查詢失敗:', error.message);
+    res.status(500).json({
+      success: false,
+      error: '查詢病患資料失敗，請確認資料庫檔案狀態'
+    });
+  }
+});
+
+// 單一病患精準查詢（支援病歷號或身分證字號）
+app.get('/api/patients/:identifier', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const patient = await patientSearchService.getPatientByIdentifier(req.params.identifier);
+    if (!patient) {
+      return res.status(404).json({
+        success: false,
+        error: '查無此病患資料'
+      });
+    }
+    res.json({
+      success: true,
+      data: patient,
+      meta: patientSearchService.getMetaSnapshot(),
+      timestamp: new Date().toISOString()
+    });
+  } catch (error) {
+    console.error('單一病患查詢失敗:', error.message);
+    res.status(500).json({
+      success: false,
+      error: '查詢病患資料失敗'
+    });
+  }
+});
+
+// 未知的 /api/* 路由一律回傳 JSON 404，避免落入 SPA index.html
+app.all('/api/*', (req, res) => {
+  res.status(404).json({
+    success: false,
+    error: 'API 端點不存在'
   });
 });
 
@@ -52,28 +179,6 @@ if (config.nodeEnv === 'production') {
     res.sendFile(path.join(publicPath, 'index.html'));
   });
 }
-
-// 初始化服務
-console.log('=================================');
-console.log('門診狀態一覽表系統 - 後端啟動中');
-console.log('=================================');
-console.log(`環境: ${config.nodeEnv}`);
-console.log(`DBF 檔案: ${config.dbfFilePath}`);
-console.log(`監控間隔: ${config.watchInterval}ms`);
-console.log(`埠號: ${config.port}`);
-console.log('=================================');
-
-// 建立 DBF 讀取器
-const dbfReader = new DBFReader(config.dbfFilePath);
-
-// 建立 Socket.io 服務
-const socketService = new SocketService(io, dbfReader);
-socketService.initialize();
-
-// 建立檔案監控器
-const dbfWatcher = new DBFWatcher(config.dbfFilePath, {
-  interval: config.watchInterval
-});
 
 // 監控器事件處理
 dbfWatcher.on('ready', () => {
@@ -101,6 +206,11 @@ dbfWatcher.on('error', (error) => {
 
 // 啟動檔案監控
 dbfWatcher.start();
+
+// 啟動時非同步預熱藥局查詢索引（不阻塞伺服器啟動）
+patientSearchService.ensureIndexFresh(true).catch((error) => {
+  console.warn('⚠ 病患查詢索引預熱失敗（將於查詢時重試）:', error.message);
+});
 
 // 錯誤處理
 process.on('uncaughtException', (error) => {
@@ -134,9 +244,15 @@ function shutdown() {
   }, 10000);
 }
 
-// 啟動伺服器
-httpServer.listen(config.port, () => {
+// 啟動伺服器（預設雙協定監聽全介面，供區網 IPv4 與本機 IPv4/IPv6 使用）
+const onListening = () => {
   console.log('=================================');
-  console.log(`✓ 伺服器運行於: http://localhost:${config.port}`);
+  console.log(`✓ 伺服器運行於: http://${config.host || '0.0.0.0'}:${config.port}`);
   console.log('=================================\n');
-});
+};
+
+if (config.host) {
+  httpServer.listen(config.port, config.host, onListening);
+} else {
+  httpServer.listen(config.port, onListening);
+}

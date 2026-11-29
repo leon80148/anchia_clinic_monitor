@@ -1,11 +1,11 @@
 /**
  * 診所候診狀態監控系統 - 主應用元件
- * 整合所有子元件，處理 WebSocket 連線和資料更新
+ * 整合「候診狀態一覽表」與「藥局病患查詢」兩個頁面，支援區網直接書籤存取 (/ 與 /pharmacy)
  */
 
-import { useEffect, useCallback, useMemo } from 'react';
-import { Layout, Typography, Space } from 'antd';
-import { HeartOutlined } from '@ant-design/icons';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { Layout, Typography, Space, Button } from 'antd';
+import { HeartOutlined, DesktopOutlined, MedicineBoxOutlined } from '@ant-design/icons';
 import useClinicStore from './store/useClinicStore';
 import socketClient from './services/socketClient';
 import ConnectionStatus from './components/ConnectionStatus';
@@ -13,15 +13,25 @@ import SettingsPanel from './components/SettingsPanel';
 import SessionFilter from './components/SessionFilter';
 import StatisticsPanel from './components/StatisticsPanel';
 import PatientTable from './components/PatientTable';
+import PatientLookupPage from './components/PatientLookupPage';
 import './App.css';
 
 const { Header, Content, Footer } = Layout;
 const { Title } = Typography;
 
+function resolvePageFromPath(pathname) {
+  const normalized = (pathname || '/').toLowerCase();
+  if (normalized.startsWith('/pharmacy') || normalized.startsWith('/patients')) {
+    return 'pharmacy';
+  }
+  return 'monitor';
+}
+
 function App() {
+  const [activePage, setActivePage] = useState(() => resolvePageFromPath(window.location.pathname));
+
   const {
     patients,
-    statistics,
     settings,
     selectedSession,
     connectionStatus,
@@ -34,50 +44,66 @@ function App() {
     loadSettings
   } = useClinicStore();
 
+  // 同步瀏覽器上一頁/下一頁與頁面標題
   useEffect(() => {
-    // 載入設定
+    const handlePopState = () => {
+      setActivePage(resolvePageFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    document.title = activePage === 'pharmacy'
+      ? '藥局病患查詢 - 安家診所'
+      : '安家診所候診狀態一覽表';
+  }, [activePage]);
+
+  const navigateTo = useCallback((page) => {
+    const targetPath = page === 'pharmacy' ? '/pharmacy' : '/';
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({ page }, '', targetPath);
+    }
+    setActivePage(page);
+  }, []);
+
+  // 僅於候診監控頁面啟用 WebSocket，避免藥局純查詢終端佔用即時推播連線
+  useEffect(() => {
+    if (activePage !== 'monitor') {
+      return undefined;
+    }
+
     loadSettings();
 
-    // 連接 WebSocket
-    // 在生產環境（Docker）中使用當前頁面的 origin
-    // 在開發環境中使用環境變數或默認值
     const serverUrl = import.meta.env.MODE === 'production'
       ? window.location.origin
       : (import.meta.env.VITE_SERVER_URL || 'http://localhost:3001');
 
     console.log('🔌 連接到 WebSocket 伺服器:', serverUrl);
+
+    const onClinicData = (data) => updateData(data);
+    const onConnectionStatus = (status) => updateConnectionStatus(status);
+    const onReconnecting = (info) => setReconnecting(info);
+    const onConnectionError = (error) => setError(error.message);
+
+    socketClient.on('clinicData', onClinicData);
+    socketClient.on('connectionStatus', onConnectionStatus);
+    socketClient.on('reconnecting', onReconnecting);
+    socketClient.on('connectionError', onConnectionError);
     socketClient.connect(serverUrl);
 
-    // 監聽候診資料更新
-    socketClient.on('clinicData', (data) => {
-      updateData(data);
-    });
-
-    // 監聽連線狀態
-    socketClient.on('connectionStatus', (status) => {
-      updateConnectionStatus(status);
-    });
-
-    // 監聽重連狀態
-    socketClient.on('reconnecting', (info) => {
-      setReconnecting(info);
-    });
-
-    // 監聽連線錯誤
-    socketClient.on('connectionError', (error) => {
-      setError(error.message);
-    });
-
-    // 清理函數
     return () => {
+      socketClient.off('clinicData', onClinicData);
+      socketClient.off('connectionStatus', onConnectionStatus);
+      socketClient.off('reconnecting', onReconnecting);
+      socketClient.off('connectionError', onConnectionError);
       socketClient.disconnect();
     };
-  }, []);
+  }, [activePage, loadSettings, updateData, updateConnectionStatus, setReconnecting, setError]);
 
   // 處理設定變更
   const handleSettingsChange = (newSettings) => {
     updateSettings(newSettings);
-    // 通知後端設定變更
     socketClient.updateSettings(newSettings);
   };
 
@@ -122,17 +148,14 @@ function App() {
   const filteredPatients = useMemo(() => {
     let result = sessionFilteredPatients;
 
-    // 過濾預約病患
     if (!settings.showScheduled) {
       result = result.filter(p => p.status !== 'E');
     }
 
-    // 過濾取消病患
     if (!settings.showCancelled) {
       result = result.filter(p => p.status !== 'H');
     }
 
-    // 按狀態優先級排序
     result = [...result].sort((a, b) => {
       const priorityA = statusPriority[a.status] || 99;
       const priorityB = statusPriority[b.status] || 99;
@@ -145,43 +168,70 @@ function App() {
   return (
     <Layout className="app-layout">
       <Header className="app-header">
-        <Space>
-          <HeartOutlined style={{ fontSize: '24px', color: '#52c41a' }} />
-          <Title level={2} style={{ margin: 0, color: 'white' }}>
-            安家診所候診狀態一覽表
-          </Title>
-        </Space>
+        <div className="app-header-inner">
+          <Space className="app-brand" onClick={() => navigateTo('monitor')} style={{ cursor: 'pointer' }}>
+            <HeartOutlined style={{ fontSize: '24px', color: '#ffffff' }} />
+            <Title level={2} style={{ margin: 0, color: 'white' }}>
+              {activePage === 'pharmacy' ? '安家診所・藥局病患查詢' : '安家診所候診狀態一覽表'}
+            </Title>
+          </Space>
+
+          <Space className="app-nav" size={8}>
+            <Button
+              type={activePage === 'monitor' ? 'default' : 'text'}
+              icon={<DesktopOutlined />}
+              className={activePage === 'monitor' ? 'nav-btn nav-btn-active' : 'nav-btn'}
+              onClick={() => navigateTo('monitor')}
+            >
+              候診監控
+            </Button>
+            <Button
+              type={activePage === 'pharmacy' ? 'default' : 'text'}
+              icon={<MedicineBoxOutlined />}
+              className={activePage === 'pharmacy' ? 'nav-btn nav-btn-active' : 'nav-btn'}
+              onClick={() => navigateTo('pharmacy')}
+            >
+              藥局病患查詢
+            </Button>
+          </Space>
+        </div>
       </Header>
 
       <Content className="app-content">
         <div className="content-wrapper">
-          {/* 連線狀態 */}
-          <ConnectionStatus connectionStatus={connectionStatus} />
+          {activePage === 'pharmacy' ? (
+            <PatientLookupPage />
+          ) : (
+            <>
+              {/* 連線狀態 */}
+              <ConnectionStatus connectionStatus={connectionStatus} />
 
-          {/* 時段篩選 */}
-          <SessionFilter
-            selectedSession={selectedSession}
-            onSessionChange={handleSessionChange}
-          />
+              {/* 時段篩選 */}
+              <SessionFilter
+                selectedSession={selectedSession}
+                onSessionChange={handleSessionChange}
+              />
 
-          {/* 設定面板 */}
-          <SettingsPanel
-            settings={settings}
-            onSettingsChange={handleSettingsChange}
-          />
+              {/* 設定面板 */}
+              <SettingsPanel
+                settings={settings}
+                onSettingsChange={handleSettingsChange}
+              />
 
-          {/* 統計面板（根據時段篩選計算） */}
-          <StatisticsPanel statistics={filteredStatistics} />
+              {/* 統計面板（根據時段篩選計算） */}
+              <StatisticsPanel statistics={filteredStatistics} />
 
-          {/* 候診列表 */}
-          <PatientTable patients={filteredPatients} settings={settings} />
+              {/* 候診列表 */}
+              <PatientTable patients={filteredPatients} settings={settings} />
+            </>
+          )}
         </div>
       </Content>
 
       <Footer className="app-footer">
-        <Space split="|">
-          <span>安家診所候診系統 v1.0.0</span>
-          <span>© 2024 All Rights Reserved</span>
+        <Space split="|" wrap>
+          <span>安家診所監控與查詢系統 v1.1.0</span>
+          <span>區網內部使用</span>
         </Space>
       </Footer>
     </Layout>
