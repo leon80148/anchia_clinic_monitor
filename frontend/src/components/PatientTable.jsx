@@ -52,16 +52,20 @@ const PatientTable = React.memo(({ patients, settings = {} }) => {
     }
   };
 
-  // 表格欄位定義（根據隱私模式動態調整）
+  // 依字體大小比例調整欄位寬度，避免大字／特大模式折行擠壓
+  const widthScale = settings.fontSize === 'xlarge' ? 1.35 : settings.fontSize === 'large' ? 1.15 : 1;
+  const scaleWidth = (baseWidth) => Math.round(baseWidth * widthScale);
+
+  // 表格欄位定義（根據隱私模式與字體大小動態調整）
   const columns = [
     {
       title: '序號',
       dataIndex: 'queueNumber',
       key: 'queueNumber',
-      width: 100,
+      width: scaleWidth(100),
       align: 'center',
       render: (text) => (
-        <span className="queue-number" style={{ fontSize: '18px', fontWeight: 'bold' }}>
+        <span className="queue-number">
           {text || '-'}
         </span>
       ),
@@ -71,7 +75,7 @@ const PatientTable = React.memo(({ patients, settings = {} }) => {
       title: '姓名',
       dataIndex: 'name',
       key: 'name',
-      width: 120,
+      width: scaleWidth(120),
       render: (text) => text || '-'
     },
     // 生日欄位（僅在非隱私模式顯示）
@@ -79,7 +83,7 @@ const PatientTable = React.memo(({ patients, settings = {} }) => {
       title: '生日',
       dataIndex: 'birthDate',
       key: 'birthDate',
-      width: 120,
+      width: scaleWidth(130),
       align: 'center',
       render: (birthDate) => formatBirthDate(birthDate)
     }]),
@@ -87,7 +91,7 @@ const PatientTable = React.memo(({ patients, settings = {} }) => {
       title: '年齡',
       dataIndex: 'age',
       key: 'age',
-      width: 80,
+      width: scaleWidth(85),
       align: 'center',
       render: (age) => age ? `${age}歲` : '-'
     },
@@ -95,7 +99,7 @@ const PatientTable = React.memo(({ patients, settings = {} }) => {
       title: '身分',
       dataIndex: 'identity',
       key: 'identity',
-      width: 100,
+      width: scaleWidth(100),
       render: (identity) => {
         const config = identityConfig[identity] || identityConfig['其他'];
         return <Tag color={config.color}>{identity}</Tag>;
@@ -105,7 +109,7 @@ const PatientTable = React.memo(({ patients, settings = {} }) => {
       title: '狀態',
       dataIndex: 'status',
       key: 'status',
-      width: 120,
+      width: scaleWidth(125),
       render: (status) => {
         const config = statusConfig[status] || statusConfig['A'];
         return <Badge status={config.badge} text={config.text} />;
@@ -115,7 +119,7 @@ const PatientTable = React.memo(({ patients, settings = {} }) => {
       title: '完診時間',
       dataIndex: 'completeTime',
       key: 'completeTime',
-      width: 100,
+      width: scaleWidth(115),
       align: 'center',
       render: (completeTime) => formatTime(completeTime)
     },
@@ -123,7 +127,7 @@ const PatientTable = React.memo(({ patients, settings = {} }) => {
       title: '時段',
       dataIndex: 'session',
       key: 'session',
-      width: 100,
+      width: scaleWidth(95),
       align: 'center',
       render: (session) => session || '-'
     }

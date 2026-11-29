@@ -103,9 +103,18 @@ function App() {
 
   // 處理設定變更
   const handleSettingsChange = (newSettings) => {
+    const serverSettingChanged =
+      newSettings.showCancelled !== settings.showCancelled ||
+      newSettings.privacyMode !== settings.privacyMode;
     updateSettings(newSettings);
-    socketClient.updateSettings(newSettings);
+    if (serverSettingChanged) {
+      socketClient.updateSettings(newSettings);
+    }
   };
+
+  const monitorFontScale = ['normal', 'large', 'xlarge'].includes(settings.fontSize)
+    ? settings.fontSize
+    : 'normal';
 
   // 處理時段變更（使用 useCallback 避免不必要的重渲染）
   const handleSessionChange = useCallback((session) => {
@@ -202,7 +211,7 @@ function App() {
           {activePage === 'pharmacy' ? (
             <PatientLookupPage />
           ) : (
-            <>
+            <div className={`monitor-page font-scale-${monitorFontScale}`}>
               {/* 連線狀態 */}
               <ConnectionStatus connectionStatus={connectionStatus} />
 
@@ -223,7 +232,7 @@ function App() {
 
               {/* 候診列表 */}
               <PatientTable patients={filteredPatients} settings={settings} />
-            </>
+            </div>
           )}
         </div>
       </Content>
