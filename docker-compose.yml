@@ -8,13 +8,15 @@ services:
     container_name: anchia-clinic-monitor
     image: anchia-clinic-monitor:latest
 
-    # 環境變數
+    # 環境變數（透過內部網路呼叫 anchia-api，不再掛載 DBF 目錄）
     environment:
       - NODE_ENV=production
       - PORT=3001
-      - DBF_DIR=/data
-      - DBF_FILE_PATH=/data/CO05T.DBF
-      - WATCH_INTERVAL=2000
+      - DATA_SOURCE=api
+      - ANCHIA_API_URL=http://anchia-api:5367
+      - ANCHIA_API_KEY=${ANCHIA_API_KEY:?ANCHIA_API_KEY must be set in .env}
+      - API_POLL_INTERVAL=5000
+      - API_TIMEOUT_MS=10000
       - TZ=Asia/Taipei
 
     # Port 映射
@@ -23,13 +25,6 @@ services:
     # 例如: "7777:3001" 表示通過 http://localhost:7777 訪問
     ports:
       - "3001:3001"
-
-    # Volume 掛載 - DBF 檔案目錄
-    # 請修改左邊的路徑為您的實際 DBF 檔案所在目錄
-    volumes:
-      - D:\Data\VISW:/data:ro  # ro = read-only（唯讀）
-      # 範例：- C:\clinic_data:/data:ro
-      # 範例：- /home/user/clinic_data:/data:ro
 
     # 重啟策略
     restart: unless-stopped
@@ -52,9 +47,10 @@ services:
       retries: 3
       start_period: 40s
 
-    # 網路
+    # 網路（掛接 server_anchia-network 以內網存取 anchia-api:5367）
     networks:
       - clinic-network
+      - server_anchia-network
 
     # 日誌設定
     logging:
@@ -67,3 +63,5 @@ services:
 networks:
   clinic-network:
     driver: bridge
+  server_anchia-network:
+    external: true

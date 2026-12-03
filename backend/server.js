@@ -15,8 +15,10 @@ const config = require('./config/default');
 // 載入服務
 const DBFReader = require('./services/dbfReader');
 const DBFWatcher = require('./services/dbfWatcher');
+const { ApiQueueReader, ApiQueueWatcher } = require('./services/apiQueueReader');
 const SocketService = require('./services/socketService');
 const { PatientSearchService } = require('./services/patientSearchService');
+const { ApiPatientSearchService } = require('./services/apiPatientSearchService');
 
 // 建立 Express 應用
 const app = express();
@@ -41,36 +43,56 @@ app.use((req, res, next) => {
 app.use(cors({ origin: config.corsOrigin }));
 app.use(express.json());
 
+const useApiSource = config.dataSource !== 'dbf';
+
 // 初始化服務
 console.log('=================================');
 console.log('門診狀態一覽表系統 - 後端啟動中');
 console.log('=================================');
 console.log(`環境: ${config.nodeEnv}`);
-console.log(`DBF 檔案 (候診): ${config.dbfFilePath}`);
-console.log(`DBF 檔案 (病患): ${config.patientDbfPath}`);
-console.log(`DBF 檔案 (就診): ${config.visitDbfPath}`);
-console.log(`監控間隔: ${config.watchInterval}ms`);
+console.log(`資料來源模式: ${useApiSource ? 'API (anchia-api)' : 'DBF (legacy)'}`);
+if (useApiSource) {
+  console.log(`API 位址: ${config.apiBaseUrl}`);
+  console.log(`API 輪詢間隔: ${config.apiPollInterval}ms`);
+} else {
+  console.log(`DBF 檔案 (候診): ${config.dbfFilePath}`);
+  console.log(`DBF 檔案 (病患): ${config.patientDbfPath}`);
+  console.log(`DBF 檔案 (就診): ${config.visitDbfPath}`);
+  console.log(`監控間隔: ${config.watchInterval}ms`);
+}
 console.log(`監聽位址: ${config.host || '0.0.0.0 (dual-stack)'}:${config.port}`);
 console.log('=================================');
 
-// 建立 DBF 讀取器（候診監控）
-const dbfReader = new DBFReader(config.dbfFilePath);
+// 建立候診資料讀取器與監控器
+const dbfReader = useApiSource
+  ? new ApiQueueReader({
+      apiBaseUrl: config.apiBaseUrl,
+      apiKey: config.apiKey,
+      timeoutMs: config.apiTimeoutMs
+    })
+  : new DBFReader(config.dbfFilePath);
 
 // 建立藥局病患與用藥結束日期查詢服務
-const patientSearchService = new PatientSearchService({
-  patientDbfPath: config.patientDbfPath,
-  patientRemarkDbfPath: config.patientRemarkDbfPath,
-  visitDbfPath: config.visitDbfPath
-});
+const patientSearchService = useApiSource
+  ? new ApiPatientSearchService({
+      apiBaseUrl: config.apiBaseUrl,
+      apiKey: config.apiKey,
+      timeoutMs: config.apiTimeoutMs
+    })
+  : new PatientSearchService({
+      patientDbfPath: config.patientDbfPath,
+      patientRemarkDbfPath: config.patientRemarkDbfPath,
+      visitDbfPath: config.visitDbfPath
+    });
 
 // 建立 Socket.io 服務
 const socketService = new SocketService(io, dbfReader);
 socketService.initialize();
 
-// 建立檔案監控器
-const dbfWatcher = new DBFWatcher(config.dbfFilePath, {
-  interval: config.watchInterval
-});
+// 建立資料變更監控器（API 輪詢或 DBF 檔案監控）
+const dbfWatcher = useApiSource
+  ? new ApiQueueWatcher(dbfReader, { interval: config.apiPollInterval })
+  : new DBFWatcher(config.dbfFilePath, { interval: config.watchInterval });
 
 // 健康檢查端點
 app.get('/api/health', (req, res) => {
@@ -78,7 +100,9 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
-    dbfPath: config.dbfFilePath,
+    dataSource: useApiSource ? 'api' : 'dbf',
+    apiBaseUrl: useApiSource ? config.apiBaseUrl : undefined,
+    dbfPath: useApiSource ? undefined : config.dbfFilePath,
     connectedClients: socketService ? socketService.getConnectedCount() : 0,
     patientLookup: patientSearchService.getMetaSnapshot()
   });
@@ -185,12 +209,14 @@ dbfWatcher.on('ready', () => {
   console.log('✓ 檔案監控就緒');
 });
 
-dbfWatcher.on('fileChanged', async () => {
-  console.log('→ 檔案變更，觸發資料推送');
+dbfWatcher.on('fileChanged', async (eventMeta = {}) => {
+  console.log('→ 資料變更，觸發資料推送');
 
   try {
-    // 清除快取以強制重新讀取
-    dbfReader.clearCache();
+    // 僅在尚未預先抓好快取時清除快取，避免重複呼叫 API
+    if (!eventMeta.preserveCache) {
+      dbfReader.clearCache();
+    }
 
     // 廣播更新給所有客戶端
     await socketService.broadcastData();

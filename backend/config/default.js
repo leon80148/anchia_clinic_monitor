@@ -7,9 +7,19 @@ require('dotenv').config();
 
 const dbfFilePath = process.env.DBF_FILE_PATH || 'D:/programing/github/anchia_clinic_monitor/data/CO05T.DBF';
 const dbfDir = process.env.DBF_DIR || path.dirname(dbfFilePath);
+const dataSource = (process.env.DATA_SOURCE || 'api').trim().toLowerCase();
 
 module.exports = {
-  // DBF 檔案路徑（本日門診狀態）
+  // 資料來源模式：'api'（預設，透過 anchia-api 讀取 PostgreSQL）或 'dbf'（舊版直讀）
+  dataSource,
+
+  // anchia-api 連線設定（DATA_SOURCE=api 時使用）
+  apiBaseUrl: (process.env.ANCHIA_API_URL || 'http://anchia-api:5367').replace(/\/+$/, ''),
+  apiKey: process.env.ANCHIA_API_KEY || '',
+  apiPollInterval: parseInt(process.env.API_POLL_INTERVAL, 10) || 5000,
+  apiTimeoutMs: parseInt(process.env.API_TIMEOUT_MS, 10) || 10000,
+
+  // DBF 檔案路徑（本日門診狀態，僅 DATA_SOURCE=dbf 時使用）
   dbfFilePath,
 
   // DBF 資料目錄（同目錄含 CO01M.DBF、CO01E.DBF、CO03L.DBF）
